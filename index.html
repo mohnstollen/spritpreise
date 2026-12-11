@@ -281,7 +281,6 @@ dialog h4{margin:14px 0 6px}
       <input id="rr" inputmode="numeric" autocomplete="off" placeholder="Restreichweite in km (optional)" aria-label="Restreichweite in km">
       <div class="ropt">
         <label>Abfahrt <input type="time" id="rdep" aria-label="Abfahrt (leer = jetzt)"></label>
-        <label><input type="checkbox" id="rnoon"> nur vor 12 Uhr erreichbar</label>
       </div>
       <div class="ropt" id="rpf" role="group" aria-label="Nur Tankstellen mit Orten in der Nähe">Nur mit:
         <label><input type="checkbox" data-rpf="sm"> Supermarkt</label><label><input type="checkbox" data-rpf="ff"> Fast Food</label><label><input type="checkbox" data-rpf="bk"> Bäcker</label>
@@ -337,17 +336,6 @@ dialog h4{margin:14px 0 6px}
     <p class="mut">Für den Umwegrechner in der Liste. Leer lassen schaltet ihn ab.</p>
     <label style="margin-top:8px">Tankgröße (l)<input id="tank" inputmode="decimal" autocomplete="off" placeholder="z. B. 50"></label>
     <p class="mut">Für den Tank-Tipp in der Route: lohnt früh tanken oder erst mit fast leerem Tank?</p>
-    <label style="margin-top:12px">Puffer für die 12-Uhr-Regel
-      <select id="noonbuf">
-        <option value="0">kein Puffer</option>
-        <option value="10">10 Minuten</option>
-        <option value="15">15 Minuten</option>
-        <option value="20">20 Minuten</option>
-        <option value="30">30 Minuten</option>
-        <option value="45">45 Minuten</option>
-      </select>
-    </label>
-    <p class="mut">Tankstellen dürfen ihre Preise nur einmal täglich um 12 Uhr erhöhen. Bei der Route gilt eine Tankstelle als „nach 12 Uhr“, wenn Ankunft, Umweg und dieser Puffer (für Stau) über 12 Uhr hinausgehen.</p>
     <label style="margin-top:12px">Orte in der Nähe der Routen-Tankstellen</label>
     <label class="chk"><input type="checkbox" id="poi-ff"> Fast Food (McDonald's, Burger King, KFC)</label>
     <label class="chk"><input type="checkbox" id="poi-sm"> Supermarkt</label>
@@ -437,7 +425,8 @@ dialog h4{margin:14px 0 6px}
 <script>
 const $=s=>document.querySelector(s), $$=s=>document.querySelectorAll(s);
 const LS={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
-const S={key:LS.get('key',''),fuel:LS.get('fuel','e5'),sort:LS.get('sort','dist'),favs:LS.get('favs',{}),fp:LS.get('fp',{}),hist:LS.get('hist',{}),wait:0,open:LS.get('open',false),grp:'all',groups:LS.get('groups',[{id:'default',name:'Allgemein'}]),order:[],views:LS.get('views',[]),lit:LS.get('lit',40),cons:LS.get('cons',7),hide:LS.get('hide',[]),noBAB:LS.get('noBAB',false),tt:LS.get('tt',''),traffic:LS.get('traffic',false),incf:LS.get('incf','imp'),tstyle:LS.get('tstyle','all'),base:LS.get('base','osm'),alarms:LS.get('alarms',{}),wgrp:LS.get('wgrp','all'),bgint:LS.get('bgint',30),routes:LS.get('routes',[]),noonbuf:LS.get('noonbuf',15),pois:LS.get('pois',{}),poirad:LS.get('poirad',1000),nav:LS.get('nav',/iP(hone|ad|od)/.test(navigator.userAgent)?'apple':'google'),stations:[],me:null,view:'map'};
+['noonbuf','rNoon'].forEach(k=>{try{localStorage.removeItem(k)}catch{}});
+const S={key:LS.get('key',''),fuel:LS.get('fuel','e5'),sort:LS.get('sort','dist'),favs:LS.get('favs',{}),fp:LS.get('fp',{}),hist:LS.get('hist',{}),wait:0,open:LS.get('open',false),grp:'all',groups:LS.get('groups',[{id:'default',name:'Allgemein'}]),order:[],views:LS.get('views',[]),lit:LS.get('lit',40),cons:LS.get('cons',7),hide:LS.get('hide',[]),noBAB:LS.get('noBAB',false),tt:LS.get('tt',''),traffic:LS.get('traffic',false),incf:LS.get('incf','imp'),tstyle:LS.get('tstyle','all'),base:LS.get('base','osm'),alarms:LS.get('alarms',{}),wgrp:LS.get('wgrp','all'),bgint:LS.get('bgint',30),routes:LS.get('routes',[]),pois:LS.get('pois',{}),poirad:LS.get('poirad',1000),nav:LS.get('nav',/iP(hone|ad|od)/.test(navigator.userAgent)?'apple':'google'),stations:[],me:null,view:'map'};
 const FN={e5:'E5',e10:'E10',diesel:'Diesel'};
 const API='https://creativecommons.tankerkoenig.de/json/';
 const FRESH=120000;
@@ -765,10 +754,8 @@ function list(){
   };
   if(wp.length){
     const best=wp.reduce((m,o)=>o.pr[S.fuel]<m.pr[S.fuel]||(o.pr[S.fuel]===m.pr[S.fuel]&&o.d<m.d)?o:m);
-    const hr=new Date().getHours();
     $('#sum').innerHTML=`Günstigste: <b>${fmt(best.pr[S.fuel])} €</b> bei ${esc(best.s.brand||best.s.name)}, ${km(best.d)} · Median <b>${fmt(mid)} €</b> · ${wp.length} ${wp.length===1?'Tankstelle':'Tankstellen'}`+
-      (calc&&base&&wp.length>1?`<div class="mut">Vergleichstankstelle: ${esc([base.s.brand||base.s.name,[base.s.street,base.s.houseNumber].filter(Boolean).join(' ')].filter(Boolean).join(', '))} (${km(base.d)}), die nächste ohne Autobahn-Aufschlag. Ersparnis inkl. Umweg.</div>`:'')+
-      (hr>=9&&hr<12?`<div class="facts warn">${ic('warn')}Ab 12 Uhr dürfen die Preise steigen, bis dahin ist es meist am günstigsten.</div>`:'');
+      (calc&&base&&wp.length>1?`<div class="mut">Vergleichstankstelle: ${esc([base.s.brand||base.s.name,[base.s.street,base.s.houseNumber].filter(Boolean).join(' ')].filter(Boolean).join(', '))} (${km(base.d)}), die nächste ohne Autobahn-Aufschlag. Ersparnis inkl. Umweg.</div>`:'');
   }
   $('#sum').hidden=!wp.length;
   $('#items').innerHTML=a.map(o=>card(o.s,o.pr,o.d,sv(o))).join('')||'<p class="empty">Keine Tankstellen geladen. Wähle auf der Karte einen Ausschnitt mit Zoomstufe 11 oder näher.</p>';
@@ -1175,9 +1162,7 @@ function departure(t=route.t){
   if(d.getTime()<t-5*60000)d.setDate(d.getDate()+1);
   return d.getTime();
 }
-// Nächster 12-Uhr-Zeitpunkt nach dem Preisstand: Wer danach ankommt, findet womöglich höhere Preise vor
-function nextNoon(t){const d=new Date(t);d.setHours(12,0,0,0);if(d.getTime()<=t)d.setDate(d.getDate()+1);return d.getTime()}
-// Sortierung nach Kosten inkl. Umweg (mit Umwegrechner) oder Preis; berücksichtigt Sorte, Filter, Restreichweite und 12-Uhr-Regel.
+// Sortierung nach Kosten inkl. Umweg (mit Umwegrechner) oder Preis; berücksichtigt Sorte, Filter, und Restreichweite.
 // Umweg in Minuten grob mit 40 km/h; erreichbar ist, was bis Tankstelle (Strecke + Abstand) in der Reichweite liegt.
 /* Tank-Tipp: früh tanken oder fast leer fahren? Alle Möglichkeiten werden auf „voll getankt bei km D“
    (Ende der Reichweite bzw. Ziel) gebracht: An einer Tankstelle bei km d passen x = Tank − Rest + Verbrauch bis d
@@ -1198,12 +1183,12 @@ function tankTip(ranked){
     :`Tank-Tipp: <b>Weiterfahren</b> lohnt: bei ${w(late)} ca. <b>${nf(-d)} €</b> günstiger als früh bei ${w(early)}.`}</span></div>`;
 }
 function rankRoute(){
-  const calc=calcOn(),rng=num($('#rr').value),dep=departure(),noon=nextNoon(route.t),only=$('#rnoon').checked;let out=0,late=0,hid=0;
+  const calc=calcOn(),rng=num($('#rr').value),dep=departure();let out=0,hid=0;
   const r=route.cands.filter(o=>n(o.s[S.fuel])!=null).filter(o=>vis(o.s)||!++hid).map(o=>{
     const rd=route.det?.get(o.s.id),p=n(o.s[S.fuel]),det=rd?rd.km:2*1.3*o.off,at=o.at*route.scale,sec=timeAt(at),dmin=rd?rd.min:Math.round(det*1.5),arr=dep+sec*1000;
-    return{...o,at,p,det,sec,dmin,real:!!rd,arr,delay:route.delayKnown?delayAt(at):null,risk:arr+(dmin/2+S.noonbuf)*60000>=noon,c:calc?p*(S.lit+det*S.cons/100):p};
-  }).filter(o=>!rng||o.at+1.3*o.off<=rng||!++out).filter(o=>!only||!o.risk||!++late).sort((x,y)=>x.c-y.c||x.at-y.at);
-  Object.assign(r,{out,late,hid,rng,dep,only});
+    return{...o,at,p,det,sec,dmin,real:!!rd,arr,delay:route.delayKnown?delayAt(at):null,c:calc?p*(S.lit+det*S.cons/100):p};
+  }).filter(o=>!rng||o.at+1.3*o.off<=rng||!++out).sort((x,y)=>x.c-y.c||x.at-y.at);
+  Object.assign(r,{out,hid,rng,dep});
   return r;
 }
 /* Orte in der Nähe der Top-Tankstellen über die TomTom-Umkreissuche (eine Anfrage je Tankstelle, alle Kategorien).
@@ -1367,27 +1352,21 @@ function renderRoute(){
   const incInfo=incs.length?`<div class="incs"><b>${incs.length} ${incs.length===1?'Meldung':'Meldungen'} auf der Strecke</b>${incs.slice(0,4).map(incRow).join('')}${incs.length>4?`<details><summary>${incs.length-4} weitere</summary>${incs.slice(4).map(incRow).join('')}</details>`:''}</div>`:'';
   const rngInfo=ranked.rng?`<div class="sv ${ranked.rng<route.km?'r':'mut'}">${ranked.rng<route.km?`Deine Reichweite endet bei km ${Math.round(ranked.rng)}, das Ziel liegt dahinter: unterwegs tanken.`:'Das Ziel liegt innerhalb deiner Reichweite.'}${ranked.out?` ${ranked.out} ${ranked.out===1?'Tankstelle':'Tankstellen'} dahinter ausgeblendet.`:''}</div>`:'';
   const tip=tankTip(ranked);
-  const risky=ranked.filter(o=>o.risk).length;
-  const noonInfo=ranked.dep>=nextNoon(route.t)?`<div class="facts warn">${ic('warn')}Du fährst nach 12 Uhr los. Die Preise sind von davor: Route nach 12 Uhr neu berechnen, dann stimmen sie.</div>`
-    :ranked.late?`<div class="facts warn">${ic('warn')}${ranked.late} ${ranked.late===1?'Tankstelle':'Tankstellen'} nach 12 Uhr ausgeblendet (inkl. ${S.noonbuf} min Puffer).</div>`
-    :risky?`<div class="facts warn">${ic('warn')}Bei ${risky} ${risky===1?'Tankstelle':'Tankstellen'} kommst du nach 12 Uhr an (inkl. ${S.noonbuf} min Puffer). Dort kann der Preis bis dahin gestiegen sein.</div>`:'';
-  $('#rsum').innerHTML=`<div class="sum">${km(route.km)} · ${dur(route.sec)}${route.delay>=60?`<span class="dl ${dCls(route.delay)}"> (+${Math.round(route.delay/60)} min Stau)</span>`:''} · ${ranked.length} ${ranked.length===1?'Tankstelle':'Tankstellen'} mit ${FN[S.fuel]} bis ${route.corr} km neben der Strecke${top[0]?` · günstigste <b>${fmt(top[0].p)} €</b>`:''}<div class="mut">Preise von ${hhmm(route.t)} Uhr · Abfahrt ${when(ranked.dep)}${route.depAt?` · Verkehr: erwartet für ${hhmm(route.depAt)} Uhr`:''}</div>${Math.abs(ranked.dep-(route.depAt||route.t))>10*60000?`<div class="facts warn">${ic('warn')}Abfahrt geändert: Route neu berechnen, damit der Verkehr zur Abfahrtszeit passt.</div>`:''}${ranked.hid?`<div class="mut">${ranked.hid} ${ranked.hid===1?'Tankstelle':'Tankstellen'} durch Filter ausgeblendet (${[S.open&&'nur offene',S.noBAB&&'ohne Autobahn',S.hide.length&&`${S.hide.length} ${S.hide.length===1?'Marke':'Marken'}`].filter(Boolean).join(', ')})</div>`:''}${need.length?`<div class="mut">Nur mit ${need.map(c=>POI[c].label).join(' und ')}, bei Ankunft geöffnet: ${pend.length?`prüfe weitere Tankstellen … (${top.length} gefunden)`:`${top.length} gefunden${poiOut?`, ${poiOut} ohne`:''}${capped?' (die günstigsten 30 geprüft)':''}`}</div>`:''}${calcOn()&&ranked.length>1?`<div class="mut">Vergleich: mittlere Kosten aller Tankstellen der Strecke (Median) für ${String(S.lit).replace('.',',')} l, inkl. Umweg</div>`:''}${rngInfo}${tip}${noonInfo}${incInfo}${rCats().length?`<div class="mut">${route.poiErr?`Orte in der Nähe konnten nicht geladen werden (TomTom: ${esc(route.poiErr)}).`:'Orte in der Nähe und Öffnungszeiten: TomTom'}</div>`:''}</div><div class="row"><button data-rmap>Auf Karte zeigen</button><button class="sec" data-rclear>Route löschen</button></div>`;
+  $('#rsum').innerHTML=`<div class="sum">${km(route.km)} · ${dur(route.sec)}${route.delay>=60?`<span class="dl ${dCls(route.delay)}"> (+${Math.round(route.delay/60)} min Stau)</span>`:''} · ${ranked.length} ${ranked.length===1?'Tankstelle':'Tankstellen'} mit ${FN[S.fuel]} bis ${route.corr} km neben der Strecke${top[0]?` · günstigste <b>${fmt(top[0].p)} €</b>`:''}<div class="mut">Preise von ${hhmm(route.t)} Uhr · Abfahrt ${when(ranked.dep)}${route.depAt?` · Verkehr: erwartet für ${hhmm(route.depAt)} Uhr`:''}</div>${Math.abs(ranked.dep-(route.depAt||route.t))>10*60000?`<div class="facts warn">${ic('warn')}Abfahrt geändert: Route neu berechnen, damit der Verkehr zur Abfahrtszeit passt.</div>`:''}${ranked.hid?`<div class="mut">${ranked.hid} ${ranked.hid===1?'Tankstelle':'Tankstellen'} durch Filter ausgeblendet (${[S.open&&'nur offene',S.noBAB&&'ohne Autobahn',S.hide.length&&`${S.hide.length} ${S.hide.length===1?'Marke':'Marken'}`].filter(Boolean).join(', ')})</div>`:''}${need.length?`<div class="mut">Nur mit ${need.map(c=>POI[c].label).join(' und ')}, bei Ankunft geöffnet: ${pend.length?`prüfe weitere Tankstellen … (${top.length} gefunden)`:`${top.length} gefunden${poiOut?`, ${poiOut} ohne`:''}${capped?' (die günstigsten 30 geprüft)':''}`}</div>`:''}${calcOn()&&ranked.length>1?`<div class="mut">Vergleich: mittlere Kosten aller Tankstellen der Strecke (Median) für ${String(S.lit).replace('.',',')} l, inkl. Umweg</div>`:''}${rngInfo}${tip}${incInfo}${rCats().length?`<div class="mut">${route.poiErr?`Orte in der Nähe konnten nicht geladen werden (TomTom: ${esc(route.poiErr)}).`:'Orte in der Nähe und Öffnungszeiten: TomTom'}</div>`:''}</div><div class="row"><button data-rmap>Auf Karte zeigen</button><button class="sec" data-rclear>Route löschen</button></div>`;
   $('#ritems').innerHTML=top.map((o,i)=>{
     const x=mid-o.c,sv=calc&&ranked.length>1&&Math.abs(x)>=0.005?`<div class="facts"><span class="${x>0?'g':'r'}" aria-label="${eur(x)} ${x>0?'günstiger':'teurer'} als der Median der Strecke, inklusive Umweg">${ic('euro')}${x>0?'−':'+'}${eur(x)} ggü. Median</span><span class="mut">inkl. Umweg</span></div>`:'';
     const arr=hhmm(o.arr);
     return card(o.s,prOf(o.s),null,
       `<div class="facts"><span class="rk" aria-label="Platz ${i+1}">${i+1}</span><span aria-label="bei Kilometer ${Math.round(o.at)}">${ic('pin')}km ${Math.round(o.at)}</span><span aria-label="Fahrzeit ${dur(o.sec)}${o.delay>=60?`, davon ${Math.round(o.delay/60)} Minuten Stau`:''}">${ic('clock')}${dur(o.sec)}${o.delay==null?'':dTxt(o.delay)}</span><span class="${o.delay==null?'':dCls(o.delay)}" aria-label="Ankunft ${arr} Uhr">${ic('flag')}${arr}</span></div>`+
       `<div class="facts mut"><span aria-label="${km(o.off)} neben der Strecke">${ic('side')}${km(o.off)} neben Strecke</span><span aria-label="Umweg ${o.real?'':'geschätzt '}${km(o.det)}, ${o.dmin} Minuten">${ic('detour')}${o.real?'':'≈ '}+${km(o.det)} · +${o.dmin} min</span></div>`+
-      (o.risk?`<div class="facts warn">${ic('warn')}Ankunft nach 12 Uhr: Preis kann bis dahin steigen</div>`:'')+sv+poiRow(o),navR(o.s));
-  }).join('')||(pend.length?'':`<p class="empty">${need.length&&ranked.length?`Keine der günstigsten Tankstellen hat ${need.map(c=>POI[c].label).join(' und ')} in der Nähe, der bei Ankunft geöffnet ist. Umkreis unter ⚙ vergrößern oder Filter lockern.`:ranked.late?'Keine passende Tankstelle vor 12 Uhr erreichbar.':ranked.out?'Keine passende Tankstelle innerhalb deiner Reichweite.':'Keine passende Tankstelle entlang der Strecke.'}${need.length&&ranked.length?'':' Größeren Abstand wählen oder Filter prüfen.'}</p>`);
+      sv+poiRow(o),navR(o.s));
+  }).join('')||(pend.length?'':`<p class="empty">${need.length&&ranked.length?`Keine der günstigsten Tankstellen hat ${need.map(c=>POI[c].label).join(' und ')} in der Nähe, der bei Ankunft geöffnet ist. Umkreis unter ⚙ vergrößern oder Filter lockern.`:ranked.out?'Keine passende Tankstelle innerhalb deiner Reichweite.':'Keine passende Tankstelle entlang der Strecke.'}${need.length&&ranked.length?'':' Größeren Abstand wählen oder Filter prüfen.'}</p>`);
   loadPois(need.length?pend:top);
   loadDetours(top);
 }
 $('#rf').onsubmit=e=>{e.preventDefault();calcRoute()};
 $('#rc').value=String(LS.get('rCorr',2));
 $('#rr').addEventListener('input',()=>{if(route)renderRoute()});
-$('#rnoon').checked=LS.get('rNoon',false);
-$('#rnoon').onchange=()=>{LS.set('rNoon',$('#rnoon').checked);if(route)renderRoute()};
 $$('#rpf input').forEach(i=>{i.checked=!!rpf[i.dataset.rpf];i.onchange=()=>{rpf[i.dataset.rpf]=i.checked;LS.set('rpf',rpf);if(route)renderRoute()}});
 $('#rdep').addEventListener('input',()=>{if(route)renderRoute()});
 $('#rswap').onclick=()=>{
@@ -1507,7 +1486,6 @@ function openSettings(){
   $('#lit').value=S.lit?String(S.lit).replace('.',','):'';$('#tank').value=S.tank?String(S.tank).replace('.',','):'';
   $('#cons').value=S.cons?String(S.cons).replace('.',','):'';
   $('#navapp').value=S.nav;
-  $('#noonbuf').value=String(S.noonbuf);
   for(const k in POI)$('#poi-'+k).checked=!!S.pois[k];
   $('#poirad').value=String(S.poirad);
   $('#appbg').hidden=!APP;
@@ -1545,7 +1523,7 @@ $('#flt').addEventListener('close',e=>{
 });
 
 /* Daten sichern und wiederherstellen */
-const KEYS=['favs','order','groups','views','start','lit','cons','fuel','sort','open','hide','noBAB','nav','hist','traffic','tstyle','incf','base','alarms','wgrp','bgint','area','log','tank','routes','noonbuf','pois','poirad'];
+const KEYS=['favs','order','groups','views','start','lit','cons','fuel','sort','open','hide','noBAB','nav','hist','traffic','tstyle','incf','base','alarms','wgrp','bgint','area','log','tank','routes','pois','poirad'];
 async function exportData(){
   const data={app:'spritpreise',version:1,exported:new Date().toISOString()};
   KEYS.forEach(k=>{const v=LS.get(k,null);if(v!=null)data[k]=v});
@@ -1579,7 +1557,6 @@ $('#dlg').addEventListener('close',e=>{
   S.lit=num($('#lit').value);S.cons=num($('#cons').value);LS.set('lit',S.lit);LS.set('cons',S.cons);
   S.tank=num($('#tank').value);LS.set('tank',S.tank);
   S.nav=$('#navapp').value;LS.set('nav',S.nav);
-  S.noonbuf=+$('#noonbuf').value;LS.set('noonbuf',S.noonbuf);
   S.pois={};for(const k in POI)S.pois[k]=$('#poi-'+k).checked;S.poirad=+$('#poirad').value;LS.set('pois',S.pois);LS.set('poirad',S.poirad);
   if(APP){
     S.wgrp=$('#wgrp').value;S.bgint=+$('#bgint').value;LS.set('wgrp',S.wgrp);LS.set('bgint',S.bgint);
