@@ -56,6 +56,11 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
             echo "KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          elif [ -n "$TAG" ]; then
+            # Ein Release mit Debug-Schlüssel landete im F-Droid-Repo, und das nächste Update
+            # ließe sich nicht mehr drüberinstallieren – also lieber abbrechen.
+            echo "::error::Kein ANDROID_KEYSTORE_BASE64-Secret: Release $TAG abgebrochen (siehe android/make-keystore.sh)."
+            exit 1
           else
             echo "::warning::Kein ANDROID_KEYSTORE_BASE64-Secret: APK wird mit wechselndem Debug-Schlüssel signiert."
           fi
